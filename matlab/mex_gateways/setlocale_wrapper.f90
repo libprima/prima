@@ -32,6 +32,10 @@ module setlocale_wrapper_mod
         end function real_setlocale
     end interface
 
+    ! MinGW may call through __imp_setlocale rather than the setlocale function symbol. The linker
+    ! aliases __wrap___imp_setlocale to this initialized function pointer (not to the function itself).
+    procedure(real_setlocale), pointer, bind(c) :: prima_setlocale_import => wrap_setlocale
+
 contains
 
     function wrap_setlocale(category, locale) result(result) bind(c, name="__wrap_setlocale")

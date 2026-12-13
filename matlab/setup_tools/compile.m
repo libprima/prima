@@ -172,7 +172,10 @@ end
 use_setlocale_wrapper = ispc && contains(compiler_manufacturer, 'gnu') && ...
     compiler_major_version >= 12 && compiler_major_version <= 16;
 if use_setlocale_wrapper
-    linker_options = append_flags('FFLAGS', '-Wl,--wrap=setlocale');
+    % libgfortran can call setlocale through its DLL import pointer instead of the function symbol.
+    % The imported reference must point to a function pointer, not directly to the wrapper function.
+    linker_options = append_flags('FFLAGS', ['-Wl,--wrap=setlocale,--wrap=__imp_setlocale,', ...
+        '--defsym,__wrap___imp_setlocale=prima_setlocale_import']);
 end
 
 % MEX options shared by all compiling processes below.
