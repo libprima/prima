@@ -1,7 +1,11 @@
-! MinGW libgfortran may save a pointer returned by setlocale before changing LC_NUMERIC during
-! formatted I/O. UCRT can invalidate that pointer, causing a crash when the locale is restored.
-! Return a stable copy of queried numeric locale names instead. See https://github.com/opt2ai/prima/pull/1.
 module setlocale_wrapper_mod
+!--------------------------------------------------------------------------------------------------!
+! This module wraps setlocale to work around a MinGW libgfortran issue that may crash MATLAB during
+! formatted I/O. libgfortran may save a pointer returned by setlocale before changing LC_NUMERIC;
+! UCRT can invalidate that pointer before it is restored. We return a stable copy of the locale name.
+! For details, see https://github.com/libprima/prima/pull/321.
+!--------------------------------------------------------------------------------------------------!
+
     use iso_c_binding, only: c_associated, c_char, c_f_pointer, c_int, c_loc, c_null_char, c_ptr
     implicit none
     private

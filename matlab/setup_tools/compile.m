@@ -151,10 +151,6 @@ else  % with macOS, and Linux compilers
 end
 compiler_options = append_flags(flags_name, extra_compiler_options);
 
-% Limit this workaround to MinGW GCC 12--16, assuming GCC 17 fixes the issue; revisit if needed.
-use_setlocale_wrapper = ispc && contains(compiler_manufacturer, 'gnu') && ...
-    compiler_major_version >= 12 && compiler_major_version <= 16;
-
 % Zaikun 20240216: The following is a workaround for https://github.com/libprima/prima/issues/161,
 % where MEX fails due to incompatibility between the new linker of Xcode 15 on macOS and Intel oneAPI 2023.
 % The fix is to replace the linker option "-undefined error" with "-undefined dynamic_lookup".
@@ -162,12 +158,16 @@ use_setlocale_wrapper = ispc && contains(compiler_manufacturer, 'gnu') && ...
 % Note that the name of the flag to modify depends on the platform. On macOS with Intel compiler, we
 % have to modify `LDFLAGSVER`; on Windows with MinGW, it is `FFLAGS`. Setting `LDFLAGS` or `LINKFLAGS`
 % does not work, although the latter is suggested at https://www.mathworks.com/help/matlab/ref/mex.html.
+% Zaikun 20261213: The following circumvents a bug of MinGW 12--16 that causes MATLAB to crash during
+% formatted I/O of MEX functions. Briefly speaking, during formatted I/O, MinGW libgfortran may restore
+% a locale using a pointer invalidated by UCRT. We wrap setlocale to preserve the queried numeric locale.
+% For details, see https://github.com/libprima/prima/pull/321.
+use_setlocale_wrapper = ispc && contains(compiler_manufacturer, 'gnu') && ...
+    compiler_major_version >= 12 && compiler_major_version <= 16;
 linker_options = '';
 if ismac && contains(compiler_manufacturer, 'intel')  % macOS with Intel compiler
     linker_options = append_flags('LDFLAGSVER', '-undefined dynamic_lookup');
 elseif use_setlocale_wrapper
-    % During formatted I/O, MinGW libgfortran may restore a locale using a pointer invalidated by
-    % UCRT. Wrap setlocale to preserve the queried numeric locale; see https://github.com/opt2ai/prima/pull/1.
     linker_options = append_flags('FFLAGS', '-Wl,--wrap=setlocale');
 end
 
@@ -226,9 +226,6 @@ filelist = 'ffiles.txt';
 % Compile the common files. They are shared by all solvers. We compile them only once.
 % Common Fortran source files.
 common_files = [list_files(common, filelist), fullfile(gateways, 'fmxapi.F'), fullfile(gateways, 'cbfun.F')];
-if use_setlocale_wrapper
-    common_files{end + 1} = fullfile(gateways, 'setlocale_wrapper.F');
-end
 
 % gateways/debug.F contains debugging subroutines tailored for MEX. It replaces common/debug.F.
 copyfile(fullfile(gateways, 'debug.F'), common);
@@ -245,6 +242,11 @@ common_files = replace(common_files, 'fprint.f', 'fprint.F');
 header_file = fullfile(common, 'ppf.h');
 header_file_bak = fullfile(common, 'ppf.bak');
 copyfile(header_file, header_file_bak);
+
+if use_setlocale_wrapper
+    % This source is required for the setlocale workaround; see https://github.com/libprima/prima/pull/321.
+    common_files{end + 1} = fullfile(gateways, 'setlocale_wrapper.f');
+end
 
 fprintf('Compiling the common files ... ');
 for idbg = 1 : length(debug_flags)
