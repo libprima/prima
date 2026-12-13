@@ -4,17 +4,25 @@ module setlocale_wrapper_mod
 ! formatted I/O, which did happen with MinGW 12.1 (https://github.com/libprima/prima/issues/296).
 ! libgfortran may save a pointer returned by setlocale before changing LC_NUMERIC; UCRT can invalidate
 ! that pointer before it is restored. We return a stable copy of the locale name.
+! The shared buffer remains unsafe for concurrent or nested queries. If allocation fails, the query
+! returns a null pointer, so libgfortran cannot restore the original locale.
 ! For details, see https://github.com/libprima/prima/pull/321.
 !--------------------------------------------------------------------------------------------------!
 
-    use iso_c_binding, only: c_associated, c_char, c_f_pointer, c_int, c_loc, c_null_char, c_ptr
+    use iso_c_binding, only: c_associated, c_char, c_f_pointer, c_int, c_loc, c_null_ptr, c_ptr, c_size_t
     implicit none
     private
 
     integer(c_int), parameter :: lc_numeric = 4
-    character(kind=c_char), target, save :: numeric_locale(256)
+    character(kind=c_char), allocatable, target, save :: numeric_locale(:)
 
     interface
+        function c_strlen(string) result(length) bind(c, name="strlen")
+            import c_ptr, c_size_t
+            type(c_ptr), value :: string
+            integer(c_size_t) :: length
+        end function c_strlen
+
         function real_setlocale(category, locale) result(result) bind(c, name="__real_setlocale")
             import c_int, c_ptr
             integer(c_int), value :: category
@@ -30,16 +38,29 @@ contains
         type(c_ptr), value :: locale
         type(c_ptr) :: result
         character(kind=c_char), pointer :: current_locale(:)
-        integer :: i
+        integer(c_size_t) :: length
+        integer :: alloc_status
 
         result = real_setlocale(category, locale)
         if (category == lc_numeric .and. .not. c_associated(locale) .and. c_associated(result)) then
-            call c_f_pointer(result, current_locale, [size(numeric_locale)])
-            do i = 1, size(numeric_locale)
-                numeric_locale(i) = current_locale(i)
-                if (current_locale(i) == c_null_char) exit
-            end do
-            if (i > size(numeric_locale)) numeric_locale(size(numeric_locale)) = c_null_char
+            length = c_strlen(result)
+            if (length < 0_c_size_t .or. length == huge(length)) then
+                result = c_null_ptr
+                return
+            end if
+            length = length + 1_c_size_t
+            if (allocated(numeric_locale)) then
+                if (size(numeric_locale, kind=c_size_t) < length) deallocate(numeric_locale)
+            end if
+            if (.not. allocated(numeric_locale)) then
+                allocate(numeric_locale(length), stat=alloc_status)
+                if (alloc_status /= 0) then
+                    result = c_null_ptr
+                    return
+                end if
+            end if
+            call c_f_pointer(result, current_locale, [length])
+            numeric_locale(1:length) = current_locale
             result = c_loc(numeric_locale(1))
         end if
     end function wrap_setlocale
