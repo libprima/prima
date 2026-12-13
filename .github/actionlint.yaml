@@ -4,3 +4,4 @@ self-hosted-runner:
   labels:
     - nagfor
     - cmake_pi
+    - ubuntu-26.04-arm  # GitHub-hosted runner not yet recognized by actionlint
