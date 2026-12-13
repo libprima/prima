@@ -166,6 +166,8 @@ end
 % Zaikun 20261213: The following circumvents a bug of MinGW 12--16 that causes MATLAB to crash during
 % formatted I/O of MEX functions. Briefly speaking, during formatted I/O, MinGW libgfortran may restore
 % a locale using a pointer invalidated by UCRT. We wrap setlocale to preserve the queried numeric locale.
+% We assume that MinGW 17 will fix this issue. Otherwise, revise the version range below when new
+% versions of MinGW are available.
 % For details, see https://github.com/libprima/prima/pull/321.
 use_setlocale_wrapper = ispc && contains(compiler_manufacturer, 'gnu') && ...
     compiler_major_version >= 12 && compiler_major_version <= 16;
