@@ -20,14 +20,14 @@ module setlocale_wrapper_mod
     interface
         function c_strlen(string) result(length) bind(c, name="strlen")
             import c_ptr, c_size_t
-            type(c_ptr), value :: string
+            type(c_ptr), value, intent(in) :: string
             integer(c_size_t) :: length
         end function c_strlen
 
         function real_setlocale(category, locale) result(result) bind(c, name="__real_setlocale")
             import c_int, c_ptr
-            integer(c_int), value :: category
-            type(c_ptr), value :: locale
+            integer(c_int), value, intent(in) :: category
+            type(c_ptr), value, intent(in) :: locale
             type(c_ptr) :: result
         end function real_setlocale
     end interface
@@ -35,28 +35,31 @@ module setlocale_wrapper_mod
 contains
 
     function wrap_setlocale(category, locale) result(result) bind(c, name="__wrap_setlocale")
-        integer(c_int), value :: category
-        type(c_ptr), value :: locale
+        integer(c_int), value, intent(in) :: category
+        type(c_ptr), value, intent(in) :: locale
         type(c_ptr) :: result
         character(kind=c_char), pointer :: current_locale(:)
         integer(c_size_t) :: length
         integer :: alloc_status
 
         result = real_setlocale(category, locale)
+        ! Other categories, locale-setting calls, and failed queries need no pointer preservation.
         if (category == lc_numeric .and. .not. c_associated(locale) .and. c_associated(result)) then
             length = c_strlen(result)
-            ! Reject an unrepresentable length and avoid overflow when adding space for the null byte.
+            ! Reject an unrepresentable length and avoid overflow when adding room for the null byte.
             if (length < 0_c_size_t .or. length == huge(length)) then
                 result = c_null_ptr
                 return
             end if
             length = length + 1_c_size_t
+            ! Reuse the buffer if large enough; otherwise replace it with a sufficiently large one.
             if (allocated(numeric_locale)) then
                 if (size(numeric_locale, kind=c_size_t) < length) deallocate(numeric_locale)
             end if
             if (.not. allocated(numeric_locale)) then
                 allocate(numeric_locale(length), stat=alloc_status)
                 if (alloc_status /= 0) then
+                    ! Without a saved locale, libgfortran's later call only queries the current locale.
                     result = c_null_ptr
                     return
                 end if
