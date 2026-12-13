@@ -25,7 +25,8 @@ jobs:
         compiler: [mingw] #,intel
         # mingw 6.4, 7.5, 8.1 work
         #mingw: [9.4, 10.3, 11.2, 12.2, 13.2, 14.2, 15.2]
-        mingw: [11.2, 12.1]
+        # MinGW 12.1 crashes MATLAB with exit status 0xc0000409 on Windows.
+        mingw: [11.2]
         #mingw: [6.4, 7.5, 8.5, 9.4, 10.3, 11.2.0.07112021, 12.1]
         exclude:
           # # As of 20260507 and MATLAB R2026a, MEX does not work on windows-latest with Intel
