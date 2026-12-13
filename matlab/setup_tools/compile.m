@@ -158,16 +158,18 @@ compiler_options = append_flags(flags_name, extra_compiler_options);
 % Note that the name of the flag to modify depends on the platform. On macOS with Intel compiler, we
 % have to modify `LDFLAGSVER`; on Windows with MinGW, it is `FFLAGS`. Setting `LDFLAGS` or `LINKFLAGS`
 % does not work, although the latter is suggested at https://www.mathworks.com/help/matlab/ref/mex.html.
+linker_options = '';
+if ismac && contains(compiler_manufacturer, 'intel')  % macOS with Intel compiler
+    linker_options = append_flags('LDFLAGSVER', '-undefined dynamic_lookup');
+end
+
 % Zaikun 20261213: The following circumvents a bug of MinGW 12--16 that causes MATLAB to crash during
 % formatted I/O of MEX functions. Briefly speaking, during formatted I/O, MinGW libgfortran may restore
 % a locale using a pointer invalidated by UCRT. We wrap setlocale to preserve the queried numeric locale.
 % For details, see https://github.com/libprima/prima/pull/321.
 use_setlocale_wrapper = ispc && contains(compiler_manufacturer, 'gnu') && ...
     compiler_major_version >= 12 && compiler_major_version <= 16;
-linker_options = '';
-if ismac && contains(compiler_manufacturer, 'intel')  % macOS with Intel compiler
-    linker_options = append_flags('LDFLAGSVER', '-undefined dynamic_lookup');
-elseif use_setlocale_wrapper
+if use_setlocale_wrapper
     linker_options = append_flags('FFLAGS', '-Wl,--wrap=setlocale');
 end
 
@@ -244,7 +246,7 @@ header_file_bak = fullfile(common, 'ppf.bak');
 copyfile(header_file, header_file_bak);
 
 if use_setlocale_wrapper
-    % This source is required for the setlocale workaround; see https://github.com/libprima/prima/pull/321.
+    % setlocale_wrapper.f90 is needed for the setlocale workaround; see https://github.com/libprima/prima/pull/321.
     common_files{end + 1} = fullfile(gateways, 'setlocale_wrapper.f');
 end
 
