@@ -131,6 +131,7 @@ jobs:
           products: Parallel_Computing_Toolbox
 
       - name: Conduct the test
+        id: matlab_test
         uses: matlab-actions/run-command@v3.1.1
         with:
           startup-options: -nodesktop
@@ -150,3 +151,21 @@ jobs:
             test_classical = true;
             verbose = true;
             testprima_ex(test_classical, verbose);
+
+      - name: Display MATLAB crash diagnostics
+        if: ${{ failure() && steps.matlab_test.outcome == 'failure' }}
+        shell: pwsh
+        run: |
+          $dumps = Get-ChildItem -Path $env:TEMP, $env:USERPROFILE -Filter 'matlab_crash_dump*' -File -ErrorAction SilentlyContinue |
+              Where-Object { $_.Extension -ne '.dmp' }
+          if ($dumps) {
+              $dumps | ForEach-Object {
+                  Write-Host "MATLAB crash report: $($_.FullName)"
+                  Get-Content -LiteralPath $_.FullName
+              }
+          } else {
+              Write-Host 'No MATLAB crash report found.'
+          }
+          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'; StartTime=(Get-Date).AddHours(-1)} -ErrorAction SilentlyContinue |
+              Where-Object { $_.Message -match 'MATLAB' } |
+              Select-Object -First 5 | Format-List TimeCreated, Message
