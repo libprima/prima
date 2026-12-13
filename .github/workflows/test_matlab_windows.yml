@@ -133,9 +133,11 @@ jobs:
       - name: Enable MATLAB crash dumps
         shell: pwsh
         run: |
+          $dumpFolder = "$env:RUNNER_TEMP\matlab-dumps"
+          New-Item -ItemType Directory -Path $dumpFolder -Force | Out-Null
           $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\MATLAB.exe'
           New-Item -Path $key -Force | Out-Null
-          New-ItemProperty -Path $key -Name DumpFolder -Value "$env:RUNNER_TEMP\matlab-dumps" -PropertyType ExpandString -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpFolder -Value $dumpFolder -PropertyType ExpandString -Force | Out-Null
           New-ItemProperty -Path $key -Name DumpType -Value 1 -PropertyType DWord -Force | Out-Null
 
       - name: Conduct the test
@@ -184,3 +186,12 @@ jobs:
           Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'; StartTime=(Get-Date).AddHours(-1)} -ErrorAction SilentlyContinue |
               Where-Object { $_.Message -match 'MATLAB' } |
               Select-Object -First 5 | Format-List TimeCreated, Message
+
+      - name: Upload MATLAB crash dumps
+        if: ${{ always() && steps.matlab_test.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: matlab-crash-dump-${{ matrix.os }}-${{ matrix.matlab }}-${{ matrix.compiler }}-${{ matrix.mingw }}
+          path: ${{ runner.temp }}/matlab-dumps/*.dmp
+          if-no-files-found: warn
+          retention-days: 7
