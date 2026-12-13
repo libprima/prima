@@ -95,10 +95,6 @@ if contains(compiler_manufacturer, 'gnu')  % gfortran
     %extra_compiler_options = [extra_compiler_options, ' -Wno-missing-include-dirs -fno-stack-arrays -frecursive'];
     extra_compiler_options = [extra_compiler_options, ' -Wno-missing-include-dirs -fno-stack-arrays -frecursive -fbacktrace'];
     extra_compiler_options = [extra_compiler_options, ' -fno-stack-protector'];
-    if ispc
-        % UCRT may invalidate the locale-name pointer saved by older MinGW libgfortran during formatted I/O.
-        extra_compiler_options = [extra_compiler_options, ' -Wl,--wrap=setlocale'];
-    end
     %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
     % -ftrampoline-impl=heap instructs the compiler to put the trampolines on the heap instead of the
@@ -165,6 +161,9 @@ compiler_options = append_flags(flags_name, extra_compiler_options);
 linker_options = '';
 if ismac && contains(compiler_manufacturer, 'intel')  % macOS with Intel compiler
     linker_options = append_flags('LDFLAGSVER', '-undefined dynamic_lookup');
+elseif ispc && contains(compiler_manufacturer, 'gnu')  % Windows with MinGW
+    % UCRT may invalidate the locale-name pointer saved by older MinGW libgfortran during formatted I/O.
+    linker_options = append_flags('FFLAGS', '-Wl,--wrap=setlocale');
 end
 
 % MEX options shared by all compiling processes below.
