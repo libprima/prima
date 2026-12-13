@@ -1,8 +1,9 @@
 module setlocale_wrapper_mod
 !--------------------------------------------------------------------------------------------------!
 ! This module wraps setlocale to work around a MinGW libgfortran issue that may crash MATLAB during
-! formatted I/O. libgfortran may save a pointer returned by setlocale before changing LC_NUMERIC;
-! UCRT can invalidate that pointer before it is restored. We return a stable copy of the locale name.
+! formatted I/O, which did happen with MinGW 12.1 (https://github.com/libprima/prima/issues/296).
+! libgfortran may save a pointer returned by setlocale before changing LC_NUMERIC; UCRT can invalidate
+! that pointer before it is restored. We return a stable copy of the locale name.
 ! For details, see https://github.com/libprima/prima/pull/321.
 !--------------------------------------------------------------------------------------------------!
 
