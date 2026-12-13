@@ -95,6 +95,10 @@ if contains(compiler_manufacturer, 'gnu')  % gfortran
     %extra_compiler_options = [extra_compiler_options, ' -Wno-missing-include-dirs -fno-stack-arrays -frecursive'];
     extra_compiler_options = [extra_compiler_options, ' -Wno-missing-include-dirs -fno-stack-arrays -frecursive -fbacktrace'];
     extra_compiler_options = [extra_compiler_options, ' -fno-stack-protector'];
+    if ispc
+        % UCRT may invalidate the locale-name pointer saved by older MinGW libgfortran during formatted I/O.
+        extra_compiler_options = [extra_compiler_options, ' -Wl,--wrap=setlocale'];
+    end
     %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
     % -ftrampoline-impl=heap instructs the compiler to put the trampolines on the heap instead of the
@@ -218,6 +222,9 @@ filelist = 'ffiles.txt';
 % Compile the common files. They are shared by all solvers. We compile them only once.
 % Common Fortran source files.
 common_files = [list_files(common, filelist), fullfile(gateways, 'fmxapi.F'), fullfile(gateways, 'cbfun.F')];
+if ispc && contains(compiler_manufacturer, 'gnu')
+    common_files{end + 1} = fullfile(gateways, 'setlocale_wrapper.F');
+end
 
 % gateways/debug.F contains debugging subroutines tailored for MEX. It replaces common/debug.F.
 copyfile(fullfile(gateways, 'debug.F'), common);
