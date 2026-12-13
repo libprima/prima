@@ -142,9 +142,9 @@ jobs:
 
       - name: Conduct the test
         id: matlab_test
-        uses: matlab-actions/run-command@v3.1.1
+        uses: equipez/run-matlab-command@v3
         with:
-          startup-options: -nodesktop
+          timelimit: 320m
           command: |
             if strcmpi('${{ matrix.compiler }}', 'mingw')
                 if exist('C:\ProgramData\mingw64\mingw64', 'dir')
