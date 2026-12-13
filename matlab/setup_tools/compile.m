@@ -151,6 +151,10 @@ else  % with macOS, and Linux compilers
 end
 compiler_options = append_flags(flags_name, extra_compiler_options);
 
+% Limit this workaround to MinGW GCC 12--16, assuming GCC 17 fixes the issue; revisit if needed.
+use_setlocale_wrapper = ispc && contains(compiler_manufacturer, 'gnu') && ...
+    compiler_major_version >= 12 && compiler_major_version <= 16;
+
 % Zaikun 20240216: The following is a workaround for https://github.com/libprima/prima/issues/161,
 % where MEX fails due to incompatibility between the new linker of Xcode 15 on macOS and Intel oneAPI 2023.
 % The fix is to replace the linker option "-undefined error" with "-undefined dynamic_lookup".
@@ -161,8 +165,9 @@ compiler_options = append_flags(flags_name, extra_compiler_options);
 linker_options = '';
 if ismac && contains(compiler_manufacturer, 'intel')  % macOS with Intel compiler
     linker_options = append_flags('LDFLAGSVER', '-undefined dynamic_lookup');
-elseif ispc && contains(compiler_manufacturer, 'gnu')  % Windows with MinGW
-    % UCRT may invalidate the locale-name pointer saved by older MinGW libgfortran during formatted I/O.
+elseif use_setlocale_wrapper
+    % During formatted I/O, MinGW libgfortran may restore a locale using a pointer invalidated by
+    % UCRT. Wrap setlocale to preserve the queried numeric locale; see https://github.com/opt2ai/prima/pull/1.
     linker_options = append_flags('FFLAGS', '-Wl,--wrap=setlocale');
 end
 
@@ -221,7 +226,7 @@ filelist = 'ffiles.txt';
 % Compile the common files. They are shared by all solvers. We compile them only once.
 % Common Fortran source files.
 common_files = [list_files(common, filelist), fullfile(gateways, 'fmxapi.F'), fullfile(gateways, 'cbfun.F')];
-if ispc && contains(compiler_manufacturer, 'gnu')
+if use_setlocale_wrapper
     common_files{end + 1} = fullfile(gateways, 'setlocale_wrapper.F');
 end
 
