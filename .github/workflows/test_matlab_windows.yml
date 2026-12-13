@@ -25,7 +25,7 @@ jobs:
         compiler: [mingw] #,intel
         # mingw 6.4, 7.5, 8.1 work
         #mingw: [9.4, 10.3, 11.2, 12.2, 13.2, 14.2, 15.2]
-        mingw: [11.2, 12.1]
+        mingw: [11.2, 12.1, latest]
         #mingw: [6.4, 7.5, 8.5, 9.4, 10.3, 11.2.0.07112021, 12.1]
         exclude:
           # # As of 20260507 and MATLAB R2026a, MEX does not work on windows-latest with Intel
@@ -120,8 +120,29 @@ jobs:
       - name: Install MinGW on Windows
         shell: bash
         if: startsWith(matrix.os, 'windows') && matrix.compiler == 'mingw'
-        #run: choco install mingw -y --no-progress && choco upgrade mingw -y --no-progress
-        run: choco install mingw --version=${{ matrix.mingw }} -y --no-progress
+        run: |
+          if [[ "${{ matrix.mingw }}" == "latest" ]]; then
+              choco install mingw -y --no-progress && choco upgrade mingw -y --no-progress
+          else
+              choco install mingw --version=${{ matrix.mingw }} -y --no-progress
+          fi
+
+      - name: Test MinGW locale interception
+        shell: bash
+        if: matrix.compiler == 'mingw' && matrix.mingw != '11.2'
+        run: |
+          if [[ -d /c/ProgramData/mingw64/mingw64/bin ]]; then
+              MINGW_BIN=/c/ProgramData/mingw64/mingw64/bin
+          else
+              MINGW_BIN=/c/ProgramData/chocolatey/lib/mingw/tools/install/mingw64/bin
+          fi
+          cd "$RUNNER_TEMP"
+          "$MINGW_BIN/gcc.exe" -c "$GITHUB_WORKSPACE/matlab/mex_gateways/tests/setlocale_import.c" -o setlocale_import.o
+          "$MINGW_BIN/gfortran.exe" -static "$GITHUB_WORKSPACE/matlab/mex_gateways/setlocale_wrapper.f90" \
+              "$GITHUB_WORKSPACE/matlab/mex_gateways/tests/test_setlocale_wrapper.f90" setlocale_import.o \
+              -Wl,--wrap=setlocale,--wrap=__imp_setlocale,--defsym,__wrap___imp_setlocale=prima_setlocale_import \
+              -o test_setlocale_wrapper.exe
+          ./test_setlocale_wrapper.exe
 
       - name: Set up MATLAB
         uses: matlab-actions/setup-matlab@v3.0.1
