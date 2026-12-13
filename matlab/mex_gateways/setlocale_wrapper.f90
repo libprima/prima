@@ -4,8 +4,9 @@ module setlocale_wrapper_mod
 ! formatted I/O, which did happen with MinGW 12.1 (https://github.com/libprima/prima/issues/296).
 ! libgfortran may save a pointer returned by setlocale before changing LC_NUMERIC; UCRT can invalidate
 ! that pointer before it is restored. We return a stable copy of the locale name.
-! The shared buffer remains unsafe for concurrent or nested queries. If allocation fails, the query
-! returns a null pointer, so libgfortran cannot restore the original locale.
+! The shared buffer remains unsafe for concurrent or nested queries. If the saved-name copy cannot be
+! allocated, libgfortran receives a null saved locale; its later setlocale(LC_NUMERIC, NULL) call only
+! queries the current locale, so the "C" locale remains set process-wide after formatted I/O.
 ! For details, see https://github.com/libprima/prima/pull/321.
 !--------------------------------------------------------------------------------------------------!
 
@@ -44,6 +45,7 @@ contains
         result = real_setlocale(category, locale)
         if (category == lc_numeric .and. .not. c_associated(locale) .and. c_associated(result)) then
             length = c_strlen(result)
+            ! Reject an unrepresentable length and avoid overflow when adding space for the null byte.
             if (length < 0_c_size_t .or. length == huge(length)) then
                 result = c_null_ptr
                 return
