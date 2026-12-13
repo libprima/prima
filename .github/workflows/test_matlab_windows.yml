@@ -144,6 +144,8 @@ jobs:
         id: matlab_test
         uses: matlab-actions/run-command@v3.1.1
         env:
+          LC_ALL: C
+          LANG: C
           LC_NUMERIC: C
         with:
           startup-options: -nodesktop
