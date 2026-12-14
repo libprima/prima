@@ -20,10 +20,11 @@ module setlocale_wrapper_mod
 ! is intentional; the linker can use it without exposing it as part of the Fortran module’s API.
 !--------------------------------------------------------------------------------------------------!
 
-use iso_c_binding, only: c_associated, c_char, c_f_pointer, c_int, c_loc, c_null_ptr, c_ptr, c_size_t
+use iso_c_binding, only: c_char, c_int, c_size_t
 implicit none
 private
 
+! LC_NUMERIC is the C locale.h category value for numeric formatting.
 integer(c_int), parameter :: lc_numeric = 4
 integer(c_size_t), parameter :: numeric_locale_capacity = 256_c_size_t
 character(kind=c_char), target, save :: numeric_locale(numeric_locale_capacity)
@@ -33,14 +34,14 @@ interface
     ! The interface for the C strlen function, which returns the length of a null-terminated string,
     ! not including the null terminator.
     function c_strlen(string) result(length) bind(c, name="strlen")
-    import c_ptr, c_size_t
+    use iso_c_binding, only: c_ptr, c_size_t
     type(c_ptr), value, intent(in) :: string
     integer(c_size_t) :: length
     end function c_strlen
 
     ! The interface for the real setlocale function, which is called by wrap_setlocale.
     function original_setlocale(category, locale) result(result) bind(c, name="__real_setlocale")
-    import c_int, c_ptr
+    use iso_c_binding, only: c_int, c_ptr
     integer(c_int), value, intent(in) :: category
     type(c_ptr), value, intent(in) :: locale
     type(c_ptr) :: result
@@ -53,6 +54,9 @@ procedure(original_setlocale), pointer, public, bind(c) :: prima_setlocale_impor
 contains
 
 function copy_numeric_locale(locale_name) result(saved_locale)
+use iso_c_binding, only: c_associated, c_char, c_f_pointer, c_loc, c_null_ptr, c_ptr, c_size_t
+implicit none
+
 type(c_ptr), value, intent(in) :: locale_name
 type(c_ptr) :: saved_locale
 character(kind=c_char), pointer :: current_locale(:)
@@ -72,6 +76,7 @@ saved_locale = c_loc(numeric_locale(1))
 end function copy_numeric_locale
 
 function wrap_setlocale(category, locale) result(result) bind(c, name="__wrap_setlocale")
+use iso_c_binding, only: c_associated, c_int, c_ptr
 implicit none
 
 ! Inputs
