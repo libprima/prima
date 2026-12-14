@@ -27,7 +27,6 @@ private
 integer(c_int), parameter :: LC_NUMERIC = 4  ! C locale.h category for numeric formatting.
 integer(c_size_t), parameter :: NUMERIC_LOCALE_CAPACITY = 256_c_size_t
 character(kind=c_char), target, save :: numeric_locale(NUMERIC_LOCALE_CAPACITY)
-public :: copy_numeric_locale
 
 interface
     ! The interface for the C strlen function, which returns the length of a null-terminated string,
