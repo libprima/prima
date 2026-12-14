@@ -38,8 +38,9 @@ interface
     integer(c_size_t) :: length
     end function c_strlen
 
-    ! The Fortran name original_setlocale denotes the linker symbol __real_setlocale, which resolves
-    ! to the original C setlocale function when linking with --wrap=setlocale.
+    ! Avoid `real_setlocale` as the Fortran name: MinGW gfortran rejected it in the generated
+    ! fixed-form procedure-pointer declaration. `original_setlocale` is only a Fortran name;
+    ! BIND(C) still maps it to __real_setlocale, the linker symbol for the original C function.
     function original_setlocale(category, locale) result(result) bind(c, name="__real_setlocale")
     use iso_c_binding, only: c_int, c_ptr
     integer(c_int), value, intent(in) :: category
@@ -63,10 +64,8 @@ implicit none
 
 ! Inputs
 type(c_ptr), value, intent(in) :: locale_name
-
 ! Outputs
 type(c_ptr) :: saved_locale
-
 ! Local variables
 character(kind=c_char), pointer :: current_locale(:)
 integer(c_size_t) :: length
