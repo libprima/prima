@@ -1,3 +1,5 @@
+! This program tests that direct and DLL-import calls to setlocale reach the wrapper and that
+! formatted Fortran output refreshes the wrapper's saved copy of the numeric locale.
 program test_setlocale_wrapper
     use iso_c_binding, only: c_associated, c_char, c_f_pointer, c_int, c_null_char, c_null_ptr, c_ptr
     implicit none

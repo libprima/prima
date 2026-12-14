@@ -1,3 +1,8 @@
+/*
+ * Helper for testing the DLL-import call path to the setlocale wrapper.
+ * This file is needed only to test the wrapper used to circumvent a MinGW libgfortran bug;
+ * it is not needed if that workaround is unnecessary. See https://github.com/libprima/prima/pull/322.
+ */
 #include <locale.h>
 
 /* Force the DLL-import form even when the toolchain's headers use a direct call. */
