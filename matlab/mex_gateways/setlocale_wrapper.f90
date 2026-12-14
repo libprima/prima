@@ -17,6 +17,7 @@ module setlocale_wrapper_mod
     integer(c_int), parameter :: lc_numeric = 4
     integer(c_size_t), parameter :: numeric_locale_capacity = 256_c_size_t
     character(kind=c_char), target, save :: numeric_locale(numeric_locale_capacity)
+    public :: copy_numeric_locale
 
     interface
         function c_strlen(string) result(length) bind(c, name="strlen")
@@ -39,26 +40,34 @@ module setlocale_wrapper_mod
 
 contains
 
+    function copy_numeric_locale(locale_name) result(saved_locale)
+        type(c_ptr), value, intent(in) :: locale_name
+        type(c_ptr) :: saved_locale
+        character(kind=c_char), pointer :: current_locale(:)
+        integer(c_size_t) :: length
+
+        saved_locale = c_null_ptr
+        if (.not. c_associated(locale_name)) return
+
+        length = c_strlen(locale_name)
+        ! Leave room for the null byte; never return a truncated locale name.
+        if (length >= numeric_locale_capacity) return
+
+        length = length + 1_c_size_t
+        call c_f_pointer(locale_name, current_locale, [length])
+        numeric_locale(1:length) = current_locale
+        saved_locale = c_loc(numeric_locale(1))
+    end function copy_numeric_locale
+
     function wrap_setlocale(category, locale) result(result) bind(c, name="__wrap_setlocale")
         integer(c_int), value, intent(in) :: category
         type(c_ptr), value, intent(in) :: locale
         type(c_ptr) :: result
-        character(kind=c_char), pointer :: current_locale(:)
-        integer(c_size_t) :: length
 
         result = original_setlocale(category, locale)
         ! Other categories, locale-setting calls, and failed queries need no pointer preservation.
         if (category == lc_numeric .and. .not. c_associated(locale) .and. c_associated(result)) then
-            length = c_strlen(result)
-            ! Leave room for the null byte; never return a truncated locale name.
-            if (length >= numeric_locale_capacity) then
-                result = c_null_ptr
-                return
-            end if
-            length = length + 1_c_size_t
-            call c_f_pointer(result, current_locale, [length])
-            numeric_locale(1:length) = current_locale
-            result = c_loc(numeric_locale(1))
+            result = copy_numeric_locale(result)
         end if
     end function wrap_setlocale
 
