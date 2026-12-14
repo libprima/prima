@@ -38,7 +38,8 @@ interface
     integer(c_size_t) :: length
     end function c_strlen
 
-    ! Avoid `real_setlocale` as the Fortran name: MinGW gfortran rejected it in the generated
+    ! The interface for the real setlocale function, which is called by wrap_setlocale.
+    ! Avoid `real_setlocale` as the Fortran name: MinGW 12.1.0 gfortran rejected it in the generated
     ! fixed-form procedure-pointer declaration. `original_setlocale` is only a Fortran name;
     ! BIND(C) still maps it to __real_setlocale, the linker symbol for the original C function.
     function original_setlocale(category, locale) result(result) bind(c, name="__real_setlocale")
