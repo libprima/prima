@@ -4,9 +4,9 @@ module setlocale_wrapper_mod
 ! formatted I/O, which did happen with MinGW 12.1 (https://github.com/libprima/prima/issues/296).
 ! libgfortran may save a pointer returned by setlocale before changing LC_NUMERIC; UCRT can invalidate
 ! that pointer before it is restored. We return a stable copy of the locale name.
-! The shared buffer remains unsafe for concurrent or nested queries. If the saved-name copy cannot be
-! allocated, libgfortran receives a null saved locale; its later setlocale(LC_NUMERIC, NULL) call only
-! queries the current locale, so the "C" locale remains set process-wide after formatted I/O.
+! The shared buffer remains unsafe for concurrent or nested queries. Locale names of 256 bytes or more
+! are not saved; libgfortran receives a null saved locale, so its later setlocale(LC_NUMERIC, NULL)
+! call only queries the current locale and the "C" locale remains set process-wide after formatted I/O.
 ! For details, see https://github.com/libprima/prima/pull/321.
 !--------------------------------------------------------------------------------------------------!
 
@@ -15,7 +15,8 @@ module setlocale_wrapper_mod
     private
 
     integer(c_int), parameter :: lc_numeric = 4
-    character(kind=c_char), allocatable, target, save :: numeric_locale(:)
+    integer(c_size_t), parameter :: numeric_locale_capacity = 256_c_size_t
+    character(kind=c_char), target, save :: numeric_locale(numeric_locale_capacity)
 
     interface
         function c_strlen(string) result(length) bind(c, name="strlen")
@@ -44,30 +45,17 @@ contains
         type(c_ptr) :: result
         character(kind=c_char), pointer :: current_locale(:)
         integer(c_size_t) :: length
-        integer :: alloc_status
 
         result = original_setlocale(category, locale)
         ! Other categories, locale-setting calls, and failed queries need no pointer preservation.
         if (category == lc_numeric .and. .not. c_associated(locale) .and. c_associated(result)) then
             length = c_strlen(result)
-            ! Reject an unrepresentable length and avoid overflow when adding room for the null byte.
-            if (length < 0_c_size_t .or. length == huge(length)) then
+            ! Leave room for the null byte; never return a truncated locale name.
+            if (length >= numeric_locale_capacity) then
                 result = c_null_ptr
                 return
             end if
             length = length + 1_c_size_t
-            ! Reuse the buffer if large enough; otherwise replace it with a sufficiently large one.
-            if (allocated(numeric_locale)) then
-                if (size(numeric_locale, kind=c_size_t) < length) deallocate(numeric_locale)
-            end if
-            if (.not. allocated(numeric_locale)) then
-                allocate(numeric_locale(length), stat=alloc_status)
-                if (alloc_status /= 0) then
-                    ! Without a saved locale, libgfortran's later call only queries the current locale.
-                    result = c_null_ptr
-                    return
-                end if
-            end if
             call c_f_pointer(result, current_locale, [length])
             numeric_locale(1:length) = current_locale
             result = c_loc(numeric_locale(1))
