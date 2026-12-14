@@ -24,17 +24,17 @@ module setlocale_wrapper_mod
             integer(c_size_t) :: length
         end function c_strlen
 
-        function real_setlocale(category, locale) result(result) bind(c, name="__real_setlocale")
+        function original_setlocale(category, locale) result(result) bind(c, name="__real_setlocale")
             import c_int, c_ptr
             integer(c_int), value, intent(in) :: category
             type(c_ptr), value, intent(in) :: locale
             type(c_ptr) :: result
-        end function real_setlocale
+        end function original_setlocale
     end interface
 
     ! MinGW may call through __imp_setlocale rather than the setlocale function symbol. The linker
     ! aliases __wrap___imp_setlocale to this initialized function pointer (not to the function itself).
-    procedure(real_setlocale), pointer, bind(c) :: prima_setlocale_import => wrap_setlocale
+    procedure(original_setlocale), pointer, bind(c) :: prima_setlocale_import => wrap_setlocale
 
 contains
 
@@ -46,7 +46,7 @@ contains
         integer(c_size_t) :: length
         integer :: alloc_status
 
-        result = real_setlocale(category, locale)
+        result = original_setlocale(category, locale)
         ! Other categories, locale-setting calls, and failed queries need no pointer preservation.
         if (category == lc_numeric .and. .not. c_associated(locale) .and. c_associated(result)) then
             length = c_strlen(result)

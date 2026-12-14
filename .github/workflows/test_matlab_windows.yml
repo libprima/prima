@@ -127,6 +127,24 @@ jobs:
               choco install mingw --version=${{ matrix.mingw }} -y --no-progress
           fi
 
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@v3.0.1
+        with:
+          release: ${{ matrix.matlab }}
+          cache: true
+          products: Parallel_Computing_Toolbox
+
+      - name: Generate intersection-form locale wrapper
+        if: matrix.compiler == 'mingw' && matrix.mingw != '11.2'
+        uses: equipez/run-matlab-command@v3
+        with:
+          command: |
+            wrapper_dir = fullfile(getenv('RUNNER_TEMP'), 'locale-wrapper');
+            mkdir(wrapper_dir);
+            copyfile(fullfile(pwd(), 'matlab', 'mex_gateways', 'setlocale_wrapper.f90'), wrapper_dir);
+            addpath(fullfile(pwd(), 'matlab', 'setup_tools'));
+            interform(wrapper_dir);
+
       - name: Test MinGW locale interception
         shell: bash
         if: matrix.compiler == 'mingw' && matrix.mingw != '11.2'
@@ -138,18 +156,14 @@ jobs:
           fi
           cd "$RUNNER_TEMP"
           "$MINGW_BIN/gcc.exe" -c "$GITHUB_WORKSPACE/matlab/mex_gateways/tests/setlocale_import.c" -o setlocale_import.o
-          "$MINGW_BIN/gfortran.exe" -static "$GITHUB_WORKSPACE/matlab/mex_gateways/setlocale_wrapper.f90" \
-              "$GITHUB_WORKSPACE/matlab/mex_gateways/tests/test_setlocale_wrapper.f90" setlocale_import.o \
-              -Wl,--wrap=setlocale,--wrap=__imp_setlocale,--defsym,__wrap___imp_setlocale=prima_setlocale_import \
-              -o test_setlocale_wrapper.exe
-          ./test_setlocale_wrapper.exe
-
-      - name: Set up MATLAB
-        uses: matlab-actions/setup-matlab@v3.0.1
-        with:
-          release: ${{ matrix.matlab }}
-          cache: true
-          products: Parallel_Computing_Toolbox
+          for wrapper in "$GITHUB_WORKSPACE/matlab/mex_gateways/setlocale_wrapper.f90" \
+              "$RUNNER_TEMP/locale-wrapper/.interform/setlocale_wrapper.f"; do
+              "$MINGW_BIN/gfortran.exe" -static -fdefault-integer-8 "$wrapper" \
+                  "$GITHUB_WORKSPACE/matlab/mex_gateways/tests/test_setlocale_wrapper.f90" setlocale_import.o \
+                  -Wl,--wrap=setlocale,--wrap=__imp_setlocale,--defsym,__wrap___imp_setlocale=prima_setlocale_import \
+                  -o test_setlocale_wrapper.exe
+              ./test_setlocale_wrapper.exe
+          done
 
       - name: Enable MATLAB crash dumps
         shell: pwsh
