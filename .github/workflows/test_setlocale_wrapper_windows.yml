@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Test MinGW ${{ matrix.mingw }} on ${{ matrix.os }}
