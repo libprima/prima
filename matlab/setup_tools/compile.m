@@ -163,19 +163,26 @@ if ismac && contains(compiler_manufacturer, 'intel')  % macOS with Intel compile
     linker_options = append_flags('LDFLAGSVER', '-undefined dynamic_lookup');
 end
 
-% Zaikun 20261213: The following circumvents a bug of MinGW 12--16 that causes MATLAB to crash during
-% formatted I/O of MEX functions. Briefly speaking, during formatted I/O, MinGW libgfortran may restore
-% a locale using a pointer invalidated by UCRT. We wrap setlocale to preserve the queried numeric locale.
-% We assume that MinGW 17 will fix this issue. Otherwise, revise the version range below when new
+% Zaikun 20261213: The following circumvents a bug of MinGW 12--16 that causes MATLAB to crash on
+% Windows during formatted I/O of MEX functions. Briefly speaking, during formatted I/O, MinGW
+% libgfortran may restore a locale using a pointer invalidated by UCRT. We wrap setlocale to
+% preserve the queried numeric locale. For details, see https://github.com/libprima/prima/pull/321.
+% N.B.:
+% 1. We assume that MinGW 17 will fix this issue. Otherwise, revise the version range below when new
 % versions of MinGW are available.
-% For details, see https://github.com/libprima/prima/pull/321.
+% 2. This workaround makes the MEX functions thread-unsafe and recursion-unsafe due to a saved
+% module variable in setlocale_wrapper.f90. Thus we should apply it only when necessary.
 use_setlocale_wrapper = ispc && contains(compiler_manufacturer, 'gnu') && ...
     compiler_major_version >= 12 && compiler_major_version <= 16;
 if use_setlocale_wrapper
-    % libgfortran can call setlocale through its DLL import pointer instead of the function symbol.
-    % The imported reference must point to a function pointer, not directly to the wrapper function.
+    % Intercept both direct calls and calls via the MinGW DLL import pointer.
     linker_options = append_flags('FFLAGS', ['-Wl,--wrap=setlocale,--wrap=__imp_setlocale,', ...
         '--defsym,__wrap___imp_setlocale=prima_setlocale_import']);
+    if verbose
+        warning('prima:ThreadRecursionUnsafe', ...
+            ['MinGW 12--16 has a bug that causes MATLAB to crash on Windows during formatted I/O of MEX functions.\n', ...
+            '         PRIMA is adapted to circumvent this but it becomes thread-unsafe and recursion-unsafe.']);
+    end
 end
 
 % MEX options shared by all compiling processes below.
@@ -201,6 +208,10 @@ common_mex_options = {verbose_option, compiler_options, linker_options};
 % https://stackoverflow.com/questions/79705107/fortran-implementating-a-parametrized-objective-function-without-using-module-v
 % When both gfortran and libgcc being used are of version 14+ (the latter depends on MATLAB),
 % -ftrampoline-impl=heap will be included in extra_compiler_options, and the problem will disappear.
+% TODO 20261214: Does this problem exist on Windows with MinGW? If yes, we need to add a similar
+% workaround for Windows. If not, we should remove the workaround for Windows with MinGW by the next
+% line:
+% matlab_supports_ip = isMATLABReleaseOlderThan('R2025a') || ispc || ismac;
 matlab_supports_ip = isMATLABReleaseOlderThan('R2025a');
 compiler_supports_ip = (~contains(compiler_manufacturer, 'gnu') || contains(compiler_options, '-ftrampoline-impl=heap'));
 support_internal_procedures = (matlab_supports_ip || compiler_supports_ip);
