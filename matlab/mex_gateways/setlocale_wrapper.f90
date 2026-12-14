@@ -4,9 +4,9 @@ module setlocale_wrapper_mod
 ! Windows during formatted I/O in MEX functions, which did happen with MinGW 12.1 (see
 ! https://github.com/libprima/prima/issues/296). Briefly speaking, libgfortran may save a pointer
 ! returned by setlocale before changing LC_NUMERIC; UCRT can invalidate that pointer before it is
-! restored. We return a stable copy of the locale name. If the saved-name copy cannot be allocated,
-! libgfortran receives a null saved locale; its later setlocale(LC_NUMERIC, NULL) call only queries
-! the current locale, so the "C" locale remains set process-wide after formatted I/O.
+! restored. We return a stable copy of the locale name. Locale names too long for the fixed buffer
+! are not copied (rather than truncated); libgfortran receives a null saved locale and the "C"
+! locale may remain set process-wide after formatted I/O.
 ! For details, see https://github.com/libprima/prima/pull/321.
 !
 ! N.B.:
@@ -20,12 +20,14 @@ module setlocale_wrapper_mod
 ! is intentional; the linker can use it without exposing it as part of the Fortran module’s API.
 !--------------------------------------------------------------------------------------------------!
 
-use iso_c_binding, only: c_char, c_int, c_ptr, c_size_t
+use iso_c_binding, only: c_associated, c_char, c_f_pointer, c_int, c_loc, c_null_ptr, c_ptr, c_size_t
 implicit none
 private
 
 integer(c_int), parameter :: lc_numeric = 4
-character(kind=c_char), allocatable, target, save :: numeric_locale(:)
+integer(c_size_t), parameter :: numeric_locale_capacity = 256_c_size_t
+character(kind=c_char), target, save :: numeric_locale(numeric_locale_capacity)
+public :: copy_numeric_locale
 
 interface
     ! The interface for the C strlen function, which returns the length of a null-terminated string,
@@ -50,8 +52,26 @@ procedure(original_setlocale), pointer, public, bind(c) :: prima_setlocale_impor
 
 contains
 
+function copy_numeric_locale(locale_name) result(saved_locale)
+type(c_ptr), value, intent(in) :: locale_name
+type(c_ptr) :: saved_locale
+character(kind=c_char), pointer :: current_locale(:)
+integer(c_size_t) :: length
+
+saved_locale = c_null_ptr
+if (.not. c_associated(locale_name)) return
+
+length = c_strlen(locale_name)
+! Reserve a byte for the null terminator and reject oversized names rather than truncating.
+if (length >= numeric_locale_capacity) return
+
+length = length + 1_c_size_t
+call c_f_pointer(locale_name, current_locale, [length])
+numeric_locale(1:length) = current_locale
+saved_locale = c_loc(numeric_locale(1))
+end function copy_numeric_locale
+
 function wrap_setlocale(category, locale) result(result) bind(c, name="__wrap_setlocale")
-use iso_c_binding, only: c_associated, c_char, c_f_pointer, c_int, c_loc, c_null_ptr, c_ptr, c_size_t
 implicit none
 
 ! Inputs
@@ -59,10 +79,6 @@ integer(c_int), value, intent(in) :: category
 type(c_ptr), value, intent(in) :: locale
 ! Outputs
 type(c_ptr) :: result
-! Local variables
-character(kind=c_char), pointer :: current_locale(:)
-integer(c_size_t) :: length
-integer :: alloc_status
 
 ! Call the real setlocale function to get the locale string.
 result = original_setlocale(category, locale)
@@ -72,39 +88,7 @@ result = original_setlocale(category, locale)
 ! wrapper only needs to copy the string when there is a successful LC_NUMERIC query, because that is
 ! the pointer libgfortran may retain and later use to restore the locale.
 if (category == lc_numeric .and. .not. c_associated(locale) .and. c_associated(result)) then
-    ! Get the length of the locale string returned by original_setlocale. The string is null-terminated,
-    ! so we can use c_strlen to determine its length. The length does not include the null
-    ! terminator, so we will add 1 to it when allocating numeric_locale.
-    length = c_strlen(result)
-
-    ! Reject an unrepresentable length and avoid overflow when adding space for the null byte.
-    if (length < 0_c_size_t .or. length == huge(length)) then
-        result = c_null_ptr
-        return
-    end if
-
-    ! Reuse the existing buffer when it is large enough for the new locale string, including its
-    ! null terminator. If it is too small, the code deallocates it; then the following allocation
-    ! block creates a larger one.
-    length = length + 1_c_size_t
-    if (allocated(numeric_locale)) then
-        if (size(numeric_locale, kind=c_size_t) < length) deallocate(numeric_locale)
-    end if
-    if (.not. allocated(numeric_locale)) then
-        allocate(numeric_locale(length), stat=alloc_status)
-        ! If allocation fails, returning c_null_ptr means libgfortran will not restore the saved
-        ! locale; "C" may remain active process-wide after formatted I/O. It probably won’t crash
-        ! just because allocation failed, but it is degraded behavior.
-        if (alloc_status /= 0) then
-            result = c_null_ptr
-            return
-        end if
-    end if
-
-    ! Copy the locale string into the module variable numeric_locale and return a pointer to it.
-    call c_f_pointer(result, current_locale, [length])
-    numeric_locale(1:length) = current_locale
-    result = c_loc(numeric_locale(1))
+    result = copy_numeric_locale(result)
 end if
 end function wrap_setlocale
 
