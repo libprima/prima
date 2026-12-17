@@ -15,7 +15,7 @@ module lincob_mod
 !
 ! Started: February 2022
 !
-! Last Modified: Wed 08 Apr 2026 06:38:26 PM CST
+! Last Modified: Fri 18 Dec 2026 12:38:06 AM CST
 !--------------------------------------------------------------------------------------------------!
 
 implicit none
@@ -405,6 +405,8 @@ do tr = 1, maxtr
     ! considered nearly active if the point under consideration is within 0.2*DELTA to the boundary
     ! of the constraint. See the subroutine GETACT and Section 3 of Powell (2015) for more details.
     ! `<=` works better than `<` in case of underflow.
+    ! Zaikun 20261218: We write 0.1999D0 instead of 0.1999_RP, or this value is indistinguishable
+    ! from 0.2_RP if RP is half precision.
     shortd = ((dnorm <= HALF * delta .and. ngetact < 2) .or. dnorm <= 0.1999D0 * delta)
     !------------------------------------------------------------------------------------------!
     ! The SHORTD defined above needs NGETACT, which relies on Powell's trust region subproblem
